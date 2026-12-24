@@ -1,0 +1,40 @@
+version: "2"
+
+run:
+  timeout: 5m
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
+
+linters:
+  default: none
+  enable:
+    - gocritic
+    - govet
+    - ineffassign
+    - misspell
+    - modernize
+    - revive
+    - staticcheck
+    - unconvert
+    - unparam
+    - unused
+    - wastedassign
+  settings:
+    revive:
+      severity: error
+      rules:
+        - name: file-length-limit
+          arguments:
+            - max: 400
+              skip-comments: true
+              skip-blank-lines: true
+        - name: function-length
+          arguments: [0, 50]
+        - name: cyclomatic
+          arguments: [15]
+        - name: cognitive-complexity
+          arguments: [60]
+        - name: max-control-nesting
+          arguments: [4]
