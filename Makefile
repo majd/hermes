@@ -1,7 +1,8 @@
 GOLANGCI_LINT_VERSION := 2.13.2
-PLATFORM_TEST := go test -exec=true ./...
+PLATFORMS := darwin-arm64 linux-amd64 linux-arm64 windows-amd64 windows-arm64 ios-arm64
+IOS_CC = clang -arch arm64 -isysroot $$(xcrun --sdk iphoneos --show-sdk-path) -miphoneos-version-min=13.0
 
-.PHONY: build check fmt lint lint-install test test-platforms test-policy test-race
+.PHONY: build check fmt generate lint lint-install release test test-platforms test-policy test-race
 
 check: lint test test-platforms build
 
@@ -10,6 +11,9 @@ build:
 
 fmt:
 	gofmt -w $$(rg --files -g '*.go')
+
+generate:
+	go generate -run profilegen ./...
 
 lint:
 	test -z "$$(gofmt -l $$(rg --files -g '*.go'))"
@@ -20,6 +24,25 @@ lint:
 lint-install:
 	go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v$(GOLANGCI_LINT_VERSION)
 
+release: generate
+	test -n "$(VERSION)"
+	mkdir -p dist/bin
+	@set -e; for target in $(PLATFORMS); do ( \
+		export GOOS=$${target%-*} GOARCH=$${target#*-}; \
+		name=hermes-$(VERSION)-$${target/darwin/macos}; \
+		bin=bin/$$name; \
+		case $$target in \
+			windows-*) bin=$$bin.exe ;; \
+			darwin-*) export CGO_ENABLED=1 ;; \
+			ios-arm64) export CGO_ENABLED=1 CC="$(IOS_CC)" ;; \
+		esac; \
+		echo "Building $$target"; \
+		go build -ldflags="-buildid=$$name" -o "dist/$$bin" .; \
+		if [ "$$target" = ios-arm64 ]; then codesign -s - "dist/$$bin"; fi; \
+		tar -czf "dist/$$name.tar.gz" -C dist "$$bin"; \
+	); done
+	cd dist && shasum -a 256 hermes-$(VERSION)-*.tar.gz > SHA256SUMS
+
 test:
 	go test ./...
 
@@ -27,15 +50,11 @@ test-policy:
 	go test -run TestRepositoryTestPolicy -v .
 
 test-platforms:
-	GOOS=darwin GOARCH=amd64 $(PLATFORM_TEST)
-	GOOS=darwin GOARCH=arm64 $(PLATFORM_TEST)
-	GOOS=linux GOARCH=amd64 $(PLATFORM_TEST)
-	GOOS=linux GOARCH=arm64 $(PLATFORM_TEST)
-	GOOS=windows GOARCH=amd64 $(PLATFORM_TEST)
-	GOOS=windows GOARCH=arm64 $(PLATFORM_TEST)
-	GOOS=windows GOARCH=386 $(PLATFORM_TEST)
-	CGO_ENABLED=1 GOOS=ios GOARCH=amd64 CC="$$(go env GOROOT)/misc/ios/clangwrap.sh" $(PLATFORM_TEST)
-	CGO_ENABLED=1 GOOS=ios GOARCH=arm64 CC="$$(go env GOROOT)/misc/ios/clangwrap.sh" $(PLATFORM_TEST)
+	@set -e; for target in $(PLATFORMS); do ( \
+		export GOOS=$${target%-*} GOARCH=$${target#*-}; \
+		if [ "$$GOOS" = ios ]; then export CGO_ENABLED=1 CC="$(IOS_CC)"; fi; \
+		go test -exec=true ./...; \
+	); done
 
 test-race:
 	go test -race ./...
