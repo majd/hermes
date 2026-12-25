@@ -1,6 +1,11 @@
 package unicornruntime
 
-import "fmt"
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"unsafe"
+)
 
 var mingwLongjmpPattern = []byte{
 	0x13, 0x50, 0x41, 0xa9,
@@ -9,17 +14,28 @@ var mingwLongjmpPattern = []byte{
 	0x19, 0x68, 0x44, 0xa9,
 }
 
-func prepareArchitectureLibrary(base, imageSize, imports uintptr) error {
-	longjmp, err := findImport(base, imageSize, imports, "api-ms-win-crt-private-l1-1-0.dll", "longjmp")
+func prepareArchitectureLibrary(image []byte, imports uint64) error {
+	longjmp, err := findImport(image, imports, "api-ms-win-crt-private-l1-1-0.dll", "longjmp")
 	if err != nil {
 		return err
 	}
-	mingwLongjmp, err := findImagePattern(base, imageSize, mingwLongjmpPattern)
+	mingwLongjmp, err := findImagePattern(image, mingwLongjmpPattern)
 	if err != nil {
 		return fmt.Errorf("locate MinGW longjmp implementation: %w", err)
 	}
-	if err := replaceImport(longjmp, mingwLongjmp); err != nil {
+	if err := replaceImport(longjmp, uintptr(unsafe.Pointer(&image[mingwLongjmp]))); err != nil {
 		return fmt.Errorf("replace longjmp import: %w", err)
 	}
 	return nil
+}
+
+func findImagePattern(image, pattern []byte) (int, error) {
+	first := bytes.Index(image, pattern)
+	if first < 0 {
+		return 0, errors.New("instruction pattern was not found")
+	}
+	if bytes.Contains(image[first+len(pattern):], pattern) {
+		return 0, errors.New("instruction pattern is not unique")
+	}
+	return first, nil
 }

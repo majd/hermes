@@ -49,5 +49,5 @@ func openSevenZipEntry(path, name string) (archiveEntry, error) {
 		}, nil
 	}
 	_ = archive.Close()
-	return archiveEntry{}, fmt.Errorf("Unicorn archive does not contain %q", name)
+	return archiveEntry{}, fmt.Errorf("missing %q in Unicorn archive", name)
 }
