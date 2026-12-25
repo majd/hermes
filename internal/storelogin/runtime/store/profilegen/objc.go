@@ -87,16 +87,17 @@ func (s *source) methodEntry(entry uint64, flags uint32) (uint64, uint64, uint64
 	if flags&0x80000000 == 0 {
 		return s.u64(entry), s.u64(entry + 8), s.u64(entry + 16)
 	}
-	sel := s.u64(uint64(int64(entry) + int64(int32(s.u32(entry)))))
+	var sel uint64
 	if flags&0x40000000 != 0 {
 		sel = s.selectorBase + uint64(s.u32(entry))
+	} else {
+		sel = s.u64(s.relative(entry))
 	}
-	types := uint64(int64(entry+4) + int64(int32(s.u32(entry+4))))
+	types := s.relative(entry + 4)
 	if flags&0x20000000 != 0 {
 		types = s.selectorBase + uint64(s.u32(entry+4))
 	}
-	imp := uint64(int64(entry+8) + int64(int32(s.u32(entry+8))))
-	return sel, types, imp
+	return sel, types, s.relative(entry + 8)
 }
 func (s *source) objcClasses() []profileformat.Class {
 	for _, name := range s.imageNames() {

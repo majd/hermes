@@ -1,0 +1,30 @@
+name: Tests
+
+on: pull_request
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-latest, ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - if: runner.os == 'Windows'
+        run: choco install make -y
+      - run: make generate test
+      - name: Compile tests for iOS arm64
+        if: runner.os == 'macOS'
+        run: make test-platforms PLATFORMS=ios-arm64
