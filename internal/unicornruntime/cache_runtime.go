@@ -20,6 +20,9 @@ type runtimePaths struct {
 }
 
 func cachedRuntimePaths(ctx context.Context) (runtimePaths, error) {
+	if err := ctx.Err(); err != nil {
+		return runtimePaths{}, err
+	}
 	goos := runtime.GOOS
 	if goos == "linux" && linuxUsesMusl() {
 		goos = "linux-musl"

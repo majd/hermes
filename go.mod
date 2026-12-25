@@ -11,6 +11,7 @@ require (
 	github.com/go-compressions/lzfse v0.3.0
 	github.com/klauspost/compress v1.18.7
 	github.com/majd/go-apfs v1.0.29
+	golang.org/x/sys v0.49.0
 	golang.org/x/term v0.47.0
 	golang.org/x/text v0.42.0
 	howett.net/plist v1.0.1
@@ -41,5 +42,4 @@ require (
 	github.com/vbauerster/mpb/v7 v7.5.3 // indirect
 	github.com/xi2/xz v0.0.0-20171230120015-48954b6210f8 // indirect
 	go4.org v0.0.0-20260112195520-a5071408f32f // indirect
-	golang.org/x/sys v0.49.0 // indirect
 )

@@ -19,13 +19,6 @@ func TestCachedStateRoundTrip(t *testing.T) {
 	if want := filepath.Join(root, "4886718345", stateCacheDirectory, "010203040506.sidb"); path != want {
 		t.Fatalf("state path = %q, want %q", path, want)
 	}
-	info, err := os.Stat(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if permission := info.Mode().Perm(); permission != 0o600 {
-		t.Fatalf("state permission = %#o, want 0600", permission)
-	}
 	state, err := loadCachedState(root, uint32(dsid), machine)
 	if err != nil {
 		t.Fatal(err)

@@ -1,6 +1,9 @@
 package cmd
 
-import "testing"
+import (
+	"path/filepath"
+	"testing"
+)
 
 func TestDecryptOutputPath(t *testing.T) {
 	for _, test := range []struct {
@@ -12,8 +15,8 @@ func TestDecryptOutputPath(t *testing.T) {
 		{input: "/tmp/application", want: "/tmp/application-decrypted"},
 	} {
 		actual, err := decryptOutputPath(test.input, "")
-		if err != nil || actual != test.want {
-			t.Fatalf("decryptOutputPath(%q) = %q, %v; want %q", test.input, actual, err, test.want)
+		if want := filepath.FromSlash(test.want); err != nil || actual != want {
+			t.Fatalf("decryptOutputPath(%q) = %q, %v; want %q", test.input, actual, err, want)
 		}
 	}
 	if got, err := decryptOutputPath("app.ipa", "custom.ipa"); err != nil || got != "custom.ipa" {
