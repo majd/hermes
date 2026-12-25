@@ -15,6 +15,7 @@ const bootHeap = uint64(0x30000000000)
 const bootStack = uint64(0x31000000000)
 const bootReturn = uint64(0x100000000)
 const bootHeapSize = uint64(64 << 20)
+const bootRegionSize = uint64(64 << 10)
 
 type bootstrapVM struct {
 	metadata        *profileformat.Profile
@@ -81,27 +82,47 @@ func (v *bootstrapVM) pageFault(address uint64, size uint32) (ok bool) {
 		if v.mapped[page] {
 			continue
 		}
-		data := v.source.read(page, 4096)
-		for off := uint64(0); off < 4096; off += 4 {
-			if inside(page+off, v.source.code) {
-				word := binary.LittleEndian.Uint32(data[off:])
-				if isBootstrapAtomic(word) {
-					v.atomics[page+off] = word
-					word = 0xd503201f
-				}
-				binary.LittleEndian.PutUint32(data[off:], bootstrapInstruction(word))
-			}
-		}
-		if e := v.engine.MemMap(page, 4096); e != nil {
-			panic(e)
-		}
-		if e := v.engine.MemWrite(page, data); e != nil {
-			panic(e)
-		}
-		v.mapped[page] = true
+		v.mapRegion(bootstrapRegion(page, v.source.cache.Contains))
 	}
 	return true
 }
+
+// Unicorn limits the number of mappings. Aligned, power-of-two regions
+// keep neighboring faults disjoint even at the edge of a cache mapping.
+func bootstrapRegion(page uint64, contains func(uint64, uint64) bool) (uint64, uint64) {
+	for size := bootRegionSize; size > 4096; size >>= 1 {
+		base := page &^ (size - 1)
+		if contains(base, size) {
+			return base, size
+		}
+	}
+	return page, 4096
+}
+
+func (v *bootstrapVM) mapRegion(base, size uint64) {
+	data := v.source.read(base, size)
+	for off := uint64(0); off < size; off += 4 {
+		if !inside(base+off, v.source.code) {
+			continue
+		}
+		word := binary.LittleEndian.Uint32(data[off:])
+		if isBootstrapAtomic(word) {
+			v.atomics[base+off] = word
+			word = 0xd503201f
+		}
+		binary.LittleEndian.PutUint32(data[off:], bootstrapInstruction(word))
+	}
+	if err := v.engine.MemMap(base, size); err != nil {
+		panic(err)
+	}
+	if err := v.engine.MemWrite(base, data); err != nil {
+		panic(err)
+	}
+	for page := base; page < base+size; page += 4096 {
+		v.mapped[page] = true
+	}
+}
+
 func (v *bootstrapVM) read(a, n uint64) []byte {
 	if n > bootHeapSize || a > ^uint64(0)-n-4095 {
 		panic("read too large")
