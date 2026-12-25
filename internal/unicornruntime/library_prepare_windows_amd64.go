@@ -1,20 +1,16 @@
 package unicornruntime
 
 import (
+	"errors"
 	"fmt"
-	"syscall"
 	"unsafe"
-)
 
-const (
-	memRelease      = 0x8000
-	pageExecuteRead = 0x20
+	"github.com/ebitengine/purego"
+	"golang.org/x/sys/windows"
 )
 
 var (
-	getCurrentProcess     = syscall.NewLazyDLL("kernel32.dll").NewProc("GetCurrentProcess")
-	flushInstructionCache = syscall.NewLazyDLL("kernel32.dll").NewProc("FlushInstructionCache")
-	virtualFree           = syscall.NewLazyDLL("kernel32.dll").NewProc("VirtualFree")
+	flushInstructionCache = kernel32.NewProc("FlushInstructionCache")
 	amd64LongjmpAddress   uintptr
 )
 
@@ -36,8 +32,8 @@ var amd64Longjmp = []byte{
 	0x50, 0x48, 0x8b, 0x61, 0x10, 0x41, 0xff, 0xe3,
 }
 
-func prepareArchitectureLibrary(base, imageSize, imports uintptr) error {
-	longjmp, err := findImport(base, imageSize, imports, "msvcrt.dll", "longjmp")
+func prepareArchitectureLibrary(image []byte, imports uint64) error {
+	longjmp, err := findImport(image, imports, "msvcrt.dll", "longjmp")
 	if err != nil {
 		return err
 	}
@@ -55,35 +51,23 @@ func allocateAMD64Longjmp() (uintptr, error) {
 	if amd64LongjmpAddress != 0 {
 		return amd64LongjmpAddress, nil
 	}
-	address, _, allocErr := syscall.SyscallN(
-		originalVirtualAlloc.Load(),
-		0,
-		uintptr(len(amd64Longjmp)),
-		memReserve|memCommit,
-		pageReadWrite,
-	)
-	if address == 0 {
-		return 0, fmt.Errorf("allocate compatible longjmp: %w", allocErr)
+	var allocate func(uintptr, uintptr, uint32, uint32) *byte
+	purego.RegisterFunc(&allocate, originalVirtualAlloc.Load())
+	size := uintptr(len(amd64Longjmp))
+	memory := allocate(0, size, windows.MEM_RESERVE|windows.MEM_COMMIT, windows.PAGE_READWRITE)
+	if memory == nil {
+		return 0, errors.New("could not allocate compatible longjmp")
 	}
-	release := func() {
-		_, _, _ = virtualFree.Call(address, 0, memRelease)
-	}
-	copy(unsafe.Slice((*byte)(unsafe.Pointer(address)), len(amd64Longjmp)), amd64Longjmp)
+	copy(unsafe.Slice(memory, size), amd64Longjmp)
+	address := uintptr(unsafe.Pointer(memory))
 	var oldProtection uint32
-	result, _, protectErr := virtualProtect.Call(
-		address,
-		uintptr(len(amd64Longjmp)),
-		pageExecuteRead,
-		uintptr(unsafe.Pointer(&oldProtection)),
-	)
-	if result == 0 {
-		release()
-		return 0, fmt.Errorf("make compatible longjmp executable: %w", protectErr)
+	if err := windows.VirtualProtect(address, size, windows.PAGE_EXECUTE_READ, &oldProtection); err != nil {
+		_ = windows.VirtualFree(address, 0, windows.MEM_RELEASE)
+		return 0, fmt.Errorf("make compatible longjmp executable: %w", err)
 	}
-	process, _, _ := getCurrentProcess.Call()
-	result, _, flushErr := flushInstructionCache.Call(process, address, uintptr(len(amd64Longjmp)))
+	result, _, flushErr := flushInstructionCache.Call(uintptr(windows.CurrentProcess()), address, size)
 	if result == 0 {
-		release()
+		_ = windows.VirtualFree(address, 0, windows.MEM_RELEASE)
 		return 0, fmt.Errorf("flush compatible longjmp instructions: %w", flushErr)
 	}
 	amd64LongjmpAddress = address

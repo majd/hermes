@@ -2,15 +2,11 @@
 
 package unicornruntime
 
-import (
-	"testing"
-	"unsafe"
-)
+import "testing"
 
 func TestPrepareArchitectureLibraryRequiresImport(t *testing.T) {
 	image := make([]byte, peImportDescriptorSize)
-	base := uintptr(unsafe.Pointer(&image[0]))
-	if err := prepareArchitectureLibrary(base, uintptr(len(image)), base); err == nil {
+	if err := prepareArchitectureLibrary(image, 0); err == nil {
 		t.Error("missing import accepted")
 	}
 }

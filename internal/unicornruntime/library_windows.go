@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"syscall"
 )
 
@@ -45,8 +46,8 @@ func Open(ctx context.Context, _ string) (Library, error) {
 
 func unloadLibraries(handles []syscall.Handle) error {
 	var err error
-	for index := len(handles) - 1; index >= 0; index-- {
-		err = errors.Join(err, syscall.FreeLibrary(handles[index]))
+	for _, handle := range slices.Backward(handles) {
+		err = errors.Join(err, syscall.FreeLibrary(handle))
 	}
 	return err
 }

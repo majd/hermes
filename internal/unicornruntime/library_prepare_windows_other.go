@@ -2,6 +2,6 @@
 
 package unicornruntime
 
-func prepareArchitectureLibrary(uintptr, uintptr, uintptr) error {
+func prepareArchitectureLibrary([]byte, uint64) error {
 	return nil
 }

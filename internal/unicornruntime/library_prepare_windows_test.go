@@ -2,14 +2,12 @@
 
 package unicornruntime
 
-import (
-	"testing"
-	"unsafe"
-)
+import "testing"
 
 func TestPEImportsRejectsInvalidHeader(t *testing.T) {
-	image := make([]byte, 128)
-	if _, _, err := peImports(uintptr(unsafe.Pointer(&image[0]))); err == nil {
-		t.Error("invalid PE accepted")
+	for _, image := range [][]byte{nil, []byte("MZ"), make([]byte, 128)} {
+		if _, err := peImports(image); err == nil {
+			t.Errorf("accepted invalid PE of length %d", len(image))
+		}
 	}
 }
