@@ -9,7 +9,7 @@ require (
 	github.com/deploymenttheory/go-macos-pkg v0.3.0
 	github.com/ebitengine/purego v0.10.2
 	github.com/go-compressions/lzfse v0.3.0
-	github.com/klauspost/compress v1.18.7
+	github.com/klauspost/compress v1.20.2
 	github.com/majd/go-apfs v1.0.29
 	golang.org/x/sys v0.49.0
 	golang.org/x/term v0.47.0
