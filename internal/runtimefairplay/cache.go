@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -47,7 +48,7 @@ func LoadCachedState(owner uint32, machineID []byte) (*CachedState, error) {
 	return loadCachedState(root, owner, machineID)
 }
 
-// SaveCachedState atomically stores a mode-0600 SIDB for one account and Mac.
+// SaveCachedState atomically stores a private SIDB for one account and Mac.
 func SaveCachedState(dsid uint64, machineID, sidb []byte) (string, error) {
 	root, err := accountsRoot()
 	if err != nil {
@@ -139,7 +140,7 @@ func saveCachedState(root string, dsid uint64, machineID, sidb []byte) (string, 
 	if err := os.Chmod(directory, 0o700); err != nil {
 		return "", fmt.Errorf("secure cached FairPlay directory: %w", err)
 	}
-	file, err := os.CreateTemp(directory, ".sidb-")
+	file, err := createStateFile(directory)
 	if err != nil {
 		return "", fmt.Errorf("create temporary FairPlay state: %w", err)
 	}
@@ -150,7 +151,7 @@ func saveCachedState(root string, dsid uint64, machineID, sidb []byte) (string, 
 			_ = os.Remove(temporary)
 		}
 	}()
-	if err := file.Chmod(0o600); err != nil {
+	if err := checkStateAccess(file); err != nil {
 		_ = file.Close()
 		return "", fmt.Errorf("secure temporary FairPlay state: %w", err)
 	}
@@ -192,14 +193,30 @@ func readCachedSIDB(path string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !info.Mode().IsRegular() || info.Mode().Perm()&0o077 != 0 {
-		return nil, errors.New("cached FairPlay state must be a mode-0600 regular file")
+	if !info.Mode().IsRegular() {
+		return nil, errors.New("cached FairPlay state must be a regular file")
 	}
-	if info.Size() <= 0 || info.Size() > maximumCachedSIDBBytes {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	opened, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !os.SameFile(info, opened) {
+		return nil, errors.New("cached FairPlay state changed while opening")
+	}
+	if err := checkStateAccess(file); err != nil {
+		return nil, err
+	}
+	if opened.Size() <= 0 || opened.Size() > maximumCachedSIDBBytes {
 		return nil, errors.New("cached FairPlay state has an invalid size")
 	}
-	data, err := os.ReadFile(path)
-	if err != nil {
+	data := make([]byte, opened.Size())
+	if _, err := io.ReadFull(file, data); err != nil {
+		clear(data)
 		return nil, fmt.Errorf("read cached FairPlay state: %w", err)
 	}
 	return data, nil
