@@ -22,7 +22,7 @@ replace github.com/blacktop/lzfse-cgo => ./internal/lzfsecompat
 require (
 	github.com/VividCortex/ewma v1.2.0 // indirect
 	github.com/acarl005/stripansi v0.0.0-20180116102854-5a71ef0e047d // indirect
-	github.com/andybalholm/brotli v1.2.2 // indirect
+	github.com/andybalholm/brotli v1.2.7 // indirect
 	github.com/apex/log v1.9.0 // indirect
 	github.com/blacktop/go-dwarf v1.1.0 // indirect
 	github.com/bodgit/plumbing v1.3.0 // indirect
